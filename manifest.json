@@ -1,7 +1,7 @@
 {
 	"id": "ezy-tiff-embeds",
 	"name": "Simple Tiff Embeds",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"minAppVersion": "1.16.0",
 	"description": "Adds support for embedding tiff files without modifying notes.",
 	"author": "einzury",
