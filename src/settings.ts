@@ -2,18 +2,18 @@ import { App, PluginSettingTab, Setting } from 'obsidian';
 import MyPlugin from './main';
 
 /** The settings this plugin saves. */
-export interface MyPluginSettings {
+export interface PluginSettings {
 	/** An example text setting. */
-	mySetting: string;
+	output_dir: string;
 }
 
 /** The value of each setting until the user changes it. */
-export const DEFAULT_SETTINGS: MyPluginSettings = {
-	mySetting: 'default',
+export const DEFAULT_SETTINGS: PluginSettings = {
+	output_dir: "",
 };
 
 /** The plugin's tab in the Obsidian settings window. */
-export class SampleSettingTab extends PluginSettingTab {
+export class SettingTab extends PluginSettingTab {
 	plugin: MyPlugin;
 
 	constructor(app: App, plugin: MyPlugin) {
@@ -28,14 +28,14 @@ export class SampleSettingTab extends PluginSettingTab {
 		containerEl.empty();
 
 		new Setting(containerEl)
-			.setName('Settings #1')
-			.setDesc("It's a secret")
+			.setName('PNG Output Directory')
+			.setDesc("Where the generated png files will be stored")
 			.addText((text) =>
 				text
-					.setPlaceholder('Enter your secret')
-					.setValue(this.plugin.settings.mySetting)
+					.setPlaceholder('Attachment Folder')
+					.setValue(this.plugin.settings.output_dir)
 					.onChange(async (value) => {
-						this.plugin.settings.mySetting = value;
+						this.plugin.settings.output_dir = value;
 						await this.plugin.saveSettings();
 					}),
 			);

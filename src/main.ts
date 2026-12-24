@@ -1,106 +1,72 @@
 import {
-	Editor,
-	MarkdownView,
-	MarkdownFileInfo,
-	Modal,
-	Notice,
 	Plugin,
+	TFile,
+	Component,
+	normalizePath,
+	EventRef,
+	App,
+	Notice,
 } from 'obsidian';
 import {
 	DEFAULT_SETTINGS,
-	MyPluginSettings,
-	SampleSettingTab,
+	PluginSettings,
+	SettingTab,
 } from './settings';
+import {
+	EmbedRegistry,
+	EmbedComponent, 
+	EmbedContext,
+    EmbedImageComponent,
+	FileExtension,
+    EmbedCreator,
+} from '@obsidian-typings/obsidian-public-latest';
+import * as UTIF from 'utif';
+import * as UPNG from 'upng-js';
 
-// Remember to rename these classes and interfaces!
 
-/**
- * The plugin's entry point. Obsidian creates one instance of this class
- * when the plugin is enabled and calls {@link MyPlugin.onload}.
- */
-export default class MyPlugin extends Plugin {
+function tiff_to_png(tiff_data: ArrayBuffer) : ArrayBuffer {
+    const ifds = UTIF.decode(tiff_data);
+    if (!ifds[0]) throw new Error("No images found in TIFF file");
+
+    UTIF.decodeImage(tiff_data, ifds[0]);
+    const rgba = UTIF.toRGBA8(ifds[0]);
+
+	let rgba_buffer = new Uint8Array(rgba.buffer).slice().buffer;
+	let png = UPNG.encode([rgba_buffer], ifds[0].width, ifds[0].height, 0);
+    return new Uint8Array(png).slice().buffer;
+}
+
+export default class TiffForObsidian extends Plugin {
 	/** The current settings, loaded in {@link MyPlugin.onload}. */
-	settings!: MyPluginSettings;
+	settings!: PluginSettings;
+	old_embed_creator?: EmbedCreator;
 
-	/**
-	 * Called when the plugin is enabled. Register commands, views and
-	 * event handlers here, so Obsidian can remove them when the plugin
-	 * is disabled.
-	 */
 	async onload() {
 		await this.loadSettings();
 
-		// This creates an icon in the left ribbon.
-		this.addRibbonIcon('dice', 'Sample', (_evt: MouseEvent) => {
-			// Called when the user clicks the icon.
-			new Notice('This is a notice!');
-		});
+		this.addSettingTab(new SettingTab(this.app, this));
 
-		// This adds a status bar item to the bottom of the app. Does not work on mobile apps.
-		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Status bar text');
+		const tiffEmbedCreator = (context: EmbedContext, file: TFile, subpath?: string) : EmbedTiffComponent | null => {
+			return new EmbedTiffComponent(context, this, file);
+		}
 
-		// This adds a simple command that can be triggered anywhere
-		this.addCommand({
-			id: 'open-modal-simple',
-			name: 'Open modal (simple)',
-			callback: () => {
-				new SampleModal(this.app).open();
-			},
-		});
-		// This adds an editor command that can perform some operation on the current editor instance
-		this.addCommand({
-			id: 'replace-selected',
-			name: 'Replace selected content',
-			editorCallback: (
-				editor: Editor,
-				_ctx: MarkdownView | MarkdownFileInfo,
-			) => {
-				editor.replaceSelection('Sample editor command');
-			},
-		});
-		// This adds a complex command that can check whether the current state of the app allows execution of the command
-		this.addCommand({
-			id: 'open-modal-complex',
-			name: 'Open modal (complex)',
-			checkCallback: (checking: boolean) => {
-				// Conditions to check
-				const markdownView =
-					this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (markdownView) {
-					// If checking is true, we're simply "checking" if the command can be run.
-					// If checking is false, then we want to actually perform the operation.
-					if (!checking) {
-						new SampleModal(this.app).open();
-					}
-
-					// This command will only show up in Command Palette when the check function returns true
-					return true;
-				}
-				return false;
-			},
-		});
-
-		// This adds a settings tab so the user can configure various aspects of the plugin
-		this.addSettingTab(new SampleSettingTab(this.app, this));
-
-		// If the plugin hooks up any global DOM events (on parts of the app that doesn't belong to this plugin)
-		// Using this function will automatically remove the event listener when this plugin is disabled.
-		this.registerDomEvent(activeDocument, 'click', (_evt: MouseEvent) => {
-			new Notice('Click');
-		});
-
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		this.registerInterval(
-			window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000),
-		);
+		const embedRegistry = this.app.embedRegistry as EmbedRegistry; 
+		if (embedRegistry.isExtensionRegistered("tiff")){
+			this.old_embed_creator = embedRegistry.embedByExtension["tff"];
+			embedRegistry.unregisterExtensions(["tiff", "tif"]);
+		}
+		embedRegistry.registerExtensions(["tiff", "tif"], tiffEmbedCreator);
 	}
 
 	/**
 	 * Called when the plugin is disabled. Anything registered with the
 	 * `register*` helpers is cleaned up automatically.
 	 */
-	onunload() {}
+	onunload() {
+		this.app.embedRegistry.unregisterExtensions(["tiff", "tif"]);
+		if (this.old_embed_creator === undefined) return;
+		this.app.embedRegistry.registerExtensions(["tiff", "tif"], this.old_embed_creator);
+	}
 
 	/**
 	 * Loads the saved settings, filling in a default for every value that
@@ -110,7 +76,7 @@ export default class MyPlugin extends Plugin {
 		this.settings = Object.assign(
 			{},
 			DEFAULT_SETTINGS,
-			(await this.loadData()) as Partial<MyPluginSettings>,
+			(await this.loadData()) as Partial<PluginSettings>,
 		);
 	}
 
@@ -120,15 +86,50 @@ export default class MyPlugin extends Plugin {
 	}
 }
 
-/** A modal that shows a short message, opened by the sample commands. */
-class SampleModal extends Modal {
-	onOpen() {
-		const { contentEl } = this;
-		contentEl.setText('Woah!');
+export class EmbedTiffComponent extends Component implements EmbedImageComponent{
+	protected context: EmbedContext;
+	protected plugin: TiffForObsidian;
+	protected file: TFile;
+	protected width?: number;
+	protected height?: number;
+	protected fileModify?: EventRef;
+
+	public constructor(context: EmbedContext, plugin: TiffForObsidian, file: TFile) {
+		super();
+		this.context = context;
+		this.file = file;
+		this.plugin = plugin;
+
+		this.fileModify = this.context.app.vault.on("modify", (f) => {
+			if (f === this.file) {
+				this.loadFile();
+			}
+		});
 	}
 
-	onClose() {
-		const { contentEl } = this;
-		contentEl.empty();
+	async loadFile(): Promise<void> {
+		try {
+			let output_dir = this.plugin.settings.output_dir;
+			let path;
+			if (output_dir === "") path = await this.plugin.app.vault.getAvailablePathForAttachments(this.file.name, "png", null);
+			else            path = normalizePath(output_dir+"/"+this.file.name+".png");
+			
+			let png_file: TFile | null = this.plugin.app.vault.getFileByPath(path);
+
+			if (png_file === null || this.file.stat.mtime > png_file.stat.mtime) {
+				const tiff_data = await this.plugin.app.vault.adapter.readBinary(this.file.path);
+				const png_data = tiff_to_png(tiff_data);
+				if (png_file !== null) await this.plugin.app.vault.delete(png_file);
+				png_file = await this.plugin.app.vault.createBinary(path, png_data);
+			}
+			const PNGEmbedCreator = this.plugin.app.embedRegistry.embedByExtension["png"];
+			const component = PNGEmbedCreator(this.context, png_file);
+			await component.loadFile();
+		} catch (error: Error | any) {
+			console.error(error);
+			new Notice(error.message);
+		}
 	}
 }
+
+// reference shit
