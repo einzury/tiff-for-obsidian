@@ -1,11 +1,11 @@
 {
-	"id": "tiff-for-obsidian",
-	"name": "Tiff for Obsidian",
-	"version": "0.0.1",
-	"minAppVersion": "1.0.0",
-	"description": "Adds support for embedding tiff files to obsidian",
+	"id": "ezy-tiff-embeds",
+	"name": "Simple Tiff Embeds",
+	"version": "0.1.0",
+	"minAppVersion": "1.16.0",
+	"description": "Adds support for embedding tiff files without modifying notes.",
 	"author": "einzury",
-	"authorUrl": "einzury.net",
+	"authorUrl": "https://einzury.net",
 	"fundingUrl": "",
 	"isDesktopOnly": false
 }
