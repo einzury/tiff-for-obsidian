@@ -56,6 +56,7 @@ export default class TiffForObsidian extends Plugin {
 			embedRegistry.unregisterExtensions(["tiff", "tif"]);
 		}
 		embedRegistry.registerExtensions(["tiff", "tif"], tiffEmbedCreator);
+		// embedRegistry.registerExtensions(["tiff.png", "tif.png"], tiffEmbedCreator);
 	}
 
 	/**
@@ -63,6 +64,7 @@ export default class TiffForObsidian extends Plugin {
 	 * `register*` helpers is cleaned up automatically.
 	 */
 	onunload() {
+		// this.app.embedRegistry.unregisterExtensions(["tiff.png", "tif.png"]);
 		this.app.embedRegistry.unregisterExtensions(["tiff", "tif"]);
 		if (this.old_embed_creator === undefined) return;
 		this.app.embedRegistry.registerExtensions(["tiff", "tif"], this.old_embed_creator);
@@ -109,10 +111,16 @@ export class EmbedTiffComponent extends Component implements EmbedImageComponent
 
 	async loadFile(): Promise<void> {
 		try {
+			// const tiff_name = this.file.name.slice(0, -4)
+			const tiff_name = this.file.name
 			let output_dir = this.plugin.settings.output_dir;
 			let path;
-			if (output_dir === "") path = await this.plugin.app.vault.getAvailablePathForAttachments(this.file.name, "png", null);
-			else            path = normalizePath(output_dir+"/"+this.file.name+".png");
+			if (output_dir === "") 
+				path = await this.plugin.app.vault.getAvailablePathForAttachments(tiff_name, "png", null);
+			else {
+				path = normalizePath(output_dir+"/"+tiff_name+".png");
+				this.plugin.app.vault.createFolder(normalizePath(output_dir));
+			}
 			
 			let png_file: TFile | null = this.plugin.app.vault.getFileByPath(path);
 
